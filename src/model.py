@@ -9,39 +9,34 @@ class CardioGuardNet(nn.Module):
     def __init__(self, input_features: int = 12):
         super().__init__()
         
-        # Input (12 clinical features) -> Hidden Layer 1 (128 neurons)
+        # Input (12 clinical features) -> Hidden Layer 1 (64 neurons)
         self.layer1 = nn.Sequential(
-            nn.Linear(input_features, 128),
-            nn.BatchNorm1d(128),
+            nn.Linear(input_features, 64),
             nn.SiLU(),
-            nn.Dropout(0.3)
+            nn.Dropout(0.15)
         )
         
-        # Hidden Layer 1 (128) -> Hidden Layer 2 (64 neurons)
+        # Hidden Layer 1 (64) -> Hidden Layer 2 (32 neurons)
         self.layer2 = nn.Sequential(
-            nn.Linear(128, 64),
-            nn.BatchNorm1d(64),
-            nn.SiLU(),
-            nn.Dropout(0.25)
-        )
-        
-        # Hidden Layer 2 (64) -> Hidden Layer 3 (32 neurons)
-        self.layer3 = nn.Sequential(
             nn.Linear(64, 32),
-            nn.BatchNorm1d(32),
             nn.SiLU(),
-            nn.Dropout(0.2)
+            nn.Dropout(0.1)
         )
         
-        # Hidden Layer 3 (32) -> Hidden Layer 4 (16 neurons)
-        self.layer4 = nn.Sequential(
+        # Hidden Layer 2 (32) -> Hidden Layer 3 (16 neurons)
+        self.layer3 = nn.Sequential(
             nn.Linear(32, 16),
-            nn.BatchNorm1d(16),
             nn.SiLU()
         )
         
-        # Output Layer (16 -> 1 raw logit score)
-        self.output_layer = nn.Linear(16, 1)
+        # Hidden Layer 3 (16) -> Hidden Layer 4 (8 neurons)
+        self.layer4 = nn.Sequential(
+            nn.Linear(16, 8),
+            nn.SiLU()
+        )
+        
+        # Output Layer (8 -> 1 raw logit score)
+        self.output_layer = nn.Linear(8, 1)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         x = self.layer1(x)
@@ -54,11 +49,9 @@ class CardioGuardNet(nn.Module):
 
 # Quick local sanity check when running `python src/model.py`
 if __name__ == "__main__":
-    # Create dummy data for 4 fake patients, each with 12 clinical metrics
     dummy_patients = torch.randn(4, 12)
     model = CardioGuardNet(input_features=12)
     
-    # Pass dummy patients through all 4 hidden layers
     raw_output = model(dummy_patients)
     probabilities = torch.sigmoid(raw_output)
     
