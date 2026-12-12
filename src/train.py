@@ -1,106 +1,107 @@
-"""Train and save the CardioGuard model and feature scaler."""
-
-from __future__ import annotations
-
-import argparse
-import json
-import random
-from pathlib import Path
-
+import os
 import joblib
-import numpy as np
 import pandas as pd
+import numpy as np
 import torch
+import torch.nn as nn
+from torch.utils.data import TensorDataset, DataLoader
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
-from torch import nn
-from torch.utils.data import DataLoader, TensorDataset
+from sklearn.metrics import accuracy_score, roc_auc_score
 
-from .model import build_model
+from src.model import CardioGuardNet
 
-FEATURE_NAMES = [
+# Exact 12 input columns in strict order
+FEATURE_COLUMNS = [
     "age", "anaemia", "creatinine_phosphokinase", "diabetes",
     "ejection_fraction", "high_blood_pressure", "platelets",
-    "serum_creatinine", "serum_sodium", "sex", "smoking", "time",
+    "serum_creatinine", "serum_sodium", "sex", "smoking", "time"
 ]
-TARGET_NAME = "DEATH_EVENT"
+TARGET_COLUMN = "DEATH_EVENT"
 
 
-def set_seed(seed: int) -> None:
-    random.seed(seed)
-    np.random.seed(seed)
-    torch.manual_seed(seed)
+def train_model(data_path: str = "data/heart.csv", artifacts_dir: str = "artifacts"):
+    # 1. Set random seeds for reproducibility
+    torch.manual_seed(42)
+    np.random.seed(42)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    print(f"Training on device: {device}")
 
+    # 2. Load the clinical dataset
+    df = pd.read_csv(data_path)
+    X = df[FEATURE_COLUMNS].values.astype(np.float32)
+    y = df[TARGET_COLUMN].values.astype(np.float32)
 
-def train(data_path: Path, artifact_dir: Path, epochs: int = 120, seed: int = 42) -> dict:
-    set_seed(seed)
-    frame = pd.read_csv(data_path)
-    missing = sorted(set(FEATURE_NAMES + [TARGET_NAME]) - set(frame.columns))
-    if missing:
-        raise ValueError(f"Dataset is missing columns: {missing}")
-
-    x = frame[FEATURE_NAMES].astype("float32").to_numpy()
-    y = frame[TARGET_NAME].astype("float32").to_numpy()
-    x_train, x_valid, y_train, y_valid = train_test_split(
-        x, y, test_size=0.2, random_state=seed, stratify=y
+    # 3. Stratified Split (80% Train, 20% Validation) so risk ratios stay balanced
+    X_train, X_val, y_train, y_val = train_test_split(
+        X, y, test_size=0.20, random_state=42, stratify=y
     )
-    scaler = StandardScaler().fit(x_train)
-    x_train = scaler.transform(x_train).astype("float32")
-    x_valid = scaler.transform(x_valid).astype("float32")
 
-    train_loader = DataLoader(
-        TensorDataset(torch.from_numpy(x_train), torch.from_numpy(y_train)),
-        batch_size=32, shuffle=True,
-    )
-    model = build_model(len(FEATURE_NAMES))
-    positives = max(float(y_train.sum()), 1.0)
-    negatives = max(float(len(y_train) - y_train.sum()), 1.0)
-    loss_fn = nn.BCEWithLogitsLoss(pos_weight=torch.tensor([negatives / positives]))
-    optimizer = torch.optim.AdamW(model.parameters(), lr=2e-3, weight_decay=1e-4)
+    # 4. Normalize features (Crucial for neural networks!)
+    scaler = StandardScaler()
+    X_train_scaled = scaler.fit_transform(X_train)
+    X_val_scaled = scaler.transform(X_val)
 
-    best_loss = float("inf")
-    best_state = None
-    patience = 18
-    stale = 0
-    for _ in range(epochs):
+    # 5. Create PyTorch DataLoaders
+    train_dataset = TensorDataset(torch.tensor(X_train_scaled), torch.tensor(y_train).unsqueeze(1))
+    val_dataset = TensorDataset(torch.tensor(X_val_scaled), torch.tensor(y_val).unsqueeze(1))
+
+    train_loader = DataLoader(train_dataset, batch_size=32, shuffle=True)
+    val_loader = DataLoader(val_dataset, batch_size=len(val_dataset), shuffle=False)
+
+    # 6. Initialize our 4-Hidden-Layer Neural Network
+    model = CardioGuardNet(input_features=len(FEATURE_COLUMNS)).to(device)
+
+    # Handle class imbalance (more survivors than deaths in clinical data)
+    pos_weight = torch.tensor([(y_train == 0).sum() / (y_train == 1).sum()], device=device)
+    criterion = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
+
+    # 7. Training Loop (150 Epochs)
+    best_auc = 0.0
+    os.makedirs(artifacts_dir, exist_ok=True)
+    model_save_path = os.path.join(artifacts_dir, "cardioguard_model.pth")
+    scaler_save_path = os.path.join(artifacts_dir, "scaler.joblib")
+
+    for epoch in range(1, 151):
         model.train()
-        for batch_x, batch_y in train_loader:
-            optimizer.zero_grad(set_to_none=True)
-            loss = loss_fn(model(batch_x), batch_y)
+        train_loss = 0.0
+        for batch_X, batch_y in train_loader:
+            batch_X, batch_y = batch_X.to(device), batch_y.to(device)
+            
+            optimizer.zero_grad()
+            logits = model(batch_X)
+            loss = criterion(logits, batch_y)
             loss.backward()
             optimizer.step()
+            train_loss += loss.item()
+
+        # Evaluate on unseen validation patients
         model.eval()
         with torch.no_grad():
-            valid_loss = float(loss_fn(model(torch.from_numpy(x_valid)), torch.from_numpy(y_valid)))
-        if valid_loss < best_loss:
-            best_loss = valid_loss
-            best_state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
-            stale = 0
-        else:
-            stale += 1
-            if stale >= patience:
-                break
+            for val_X, val_y in val_loader:
+                val_X = val_X.to(device)
+                val_logits = model(val_X)
+                val_probs = torch.sigmoid(val_logits).cpu().numpy().flatten()
+                val_preds = (val_probs >= 0.5).astype(int)
+                val_true = val_y.numpy().flatten()
 
-    if best_state is not None:
-        model.load_state_dict(best_state)
-    artifact_dir.mkdir(parents=True, exist_ok=True)
-    torch.save({"model_state_dict": model.state_dict(), "feature_names": FEATURE_NAMES}, artifact_dir / "cardioguard_model.pth")
-    joblib.dump(scaler, artifact_dir / "scaler.joblib")
-    metadata = {"features": FEATURE_NAMES, "target": TARGET_NAME, "validation_loss": best_loss, "seed": seed}
-    (artifact_dir / "training_metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
-    return metadata
+                acc = accuracy_score(val_true, val_preds)
+                auc = roc_auc_score(val_true, val_probs)
 
+        # Save the best model checkpoint based on ROC-AUC score
+        if auc > best_auc:
+            best_auc = auc
+            torch.save(model.state_dict(), model_save_path)
+            joblib.dump(scaler, scaler_save_path)
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--data", type=Path, default=Path("data/heart.csv"))
-    parser.add_argument("--artifacts", type=Path, default=Path("artifacts"))
-    parser.add_argument("--epochs", type=int, default=120)
-    args = parser.parse_args()
-    result = train(args.data, args.artifacts, args.epochs)
-    print(json.dumps(result, indent=2))
+        if epoch % 30 == 0 or epoch == 1:
+            print(f"Epoch {epoch:03d}/150 | Loss: {train_loss/len(train_loader):.4f} | Val Acc: {acc*100:.1f}% | Val AUC: {auc:.4f}")
+
+    print(f"\nTraining Complete! Best Validation ROC-AUC: {best_auc:.4f}")
+    print(f"Saved trained weights to: {model_save_path}")
+    print(f"Saved feature scaler to:  {scaler_save_path}")
 
 
 if __name__ == "__main__":
-    main()
-
+    train_model()
