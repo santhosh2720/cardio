@@ -1,8 +1,9 @@
-const API_BASE = "http://127.0.0.1:8009";
+const API_BASE = "http://127.0.0.1:8000";
 
 const $ = (selector) => document.querySelector(selector);
 const dropzone = $("#dropzone");
 const fileInput = $("#pdf-file");
+const pdfSubmit = $("#pdf-submit");
 const manualForm = $("#manual-form");
 const toast = $("#toast");
 let selectedFile = null;
@@ -45,6 +46,7 @@ function setFile(file) {
   $("#upload-title").textContent = file.name;
   $("#upload-subtitle").textContent = "PDF ready for secure extraction";
   $("#file-state").textContent = `${(file.size / 1024 / 1024).toFixed(2)} MB · Click to replace`;
+  pdfSubmit.disabled = false;
   showToast("Report attached. Run the assessment when ready.");
 }
 
@@ -61,14 +63,27 @@ dropzone.addEventListener("drop", (event) => setFile(event.dataTransfer.files[0]
 
 function getFormPayload() {
   const formData = new FormData(manualForm);
-  const extracted_metrics = {};
-  ["age", "ejection_fraction", "serum_creatinine", "serum_sodium", "platelets", "time"].forEach((key) => {
-    const value = formData.get(key);
-    if (value !== null && value !== "") extracted_metrics[key] = Number(value);
-  });
+  const numberValue = (key, fallback = 0) => {
+    const raw = formData.get(key);
+    return raw === null || raw === "" ? fallback : Number(raw);
+  };
+  const extracted_metrics = {
+    age: numberValue("age"),
+    anaemia: numberValue("anaemia"),
+    creatinine_phosphokinase: numberValue("creatinine_phosphokinase"),
+    diabetes: numberValue("diabetes"),
+    ejection_fraction: numberValue("ejection_fraction"),
+    high_blood_pressure: numberValue("high_blood_pressure"),
+    platelets: numberValue("platelets"),
+    serum_creatinine: numberValue("serum_creatinine"),
+    serum_sodium: numberValue("serum_sodium"),
+    sex: numberValue("sex", 1),
+    smoking: numberValue("smoking"),
+    time: numberValue("time"),
+  };
   return {
-    patient_name: formData.get("patient_name"),
-    ...Object.fromEntries(formData.entries()),
+    patient_name: String(formData.get("patient_name") || "Manual Entry Patient"),
+    ...extracted_metrics,
     extracted_metrics,
   };
 }
@@ -98,7 +113,7 @@ function renderResult(result) {
     : `<div class="factor-item">No dominant risk factors were returned.</div>`;
   const metricLabels = { age: "Age", ejection_fraction: "Ejection fraction", serum_creatinine: "Serum creatinine", serum_sodium: "Serum sodium", platelets: "Platelets", time: "Follow-up" };
   const metricUnits = { age: "yrs", ejection_fraction: "%", serum_creatinine: "mg/dL", serum_sodium: "mEq/L", platelets: "k/µL", time: "days" };
-  const visibleMetrics = Object.entries(metrics).filter(([, value]) => value !== null && value !== "" && value !== undefined).slice(0, 6);
+  const visibleMetrics = Object.entries(metrics).filter(([, value]) => value !== null && value !== "" && value !== undefined);
   $("#metric-grid").innerHTML = visibleMetrics.map(([key, value]) => `<div class="metric"><span>${metricLabels[key] || key.replaceAll("_", " ")}</span><strong>${escapeHtml(String(value))} <small>${metricUnits[key] || ""}</small></strong></div>`).join("");
   $("#prediction-label").textContent = `Prediction label: ${result.prediction_label ?? (isHigh ? 1 : 0)}`;
   $("#result-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -127,19 +142,46 @@ async function runManualPrediction() {
   return response.json();
 }
 
+async function analyzeUploadedPdf() {
+  if (!selectedFile) {
+    showToast("Choose a PDF report first.");
+    return;
+  }
+  const label = pdfSubmit.querySelector("span");
+  pdfSubmit.disabled = true;
+  label.textContent = "Extracting report...";
+  try {
+    const result = await runPdfPrediction();
+    renderResult(result);
+  } catch (error) {
+    showToast("Cannot reach the CardioGuard API at 127.0.0.1:8000. Start FastAPI, then try again.");
+    console.error(error);
+  } finally {
+    pdfSubmit.disabled = false;
+    label.textContent = "Analyze uploaded PDF";
+  }
+}
+
+pdfSubmit.addEventListener("click", analyzeUploadedPdf);
+
 manualForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (!manualForm.checkValidity()) {
+    manualForm.reportValidity();
+    return;
+  }
   const button = manualForm.querySelector(".primary-button");
   const label = button.querySelector("span");
   button.disabled = true;
   label.textContent = "Analyzing patient...";
   try {
-    const result = selectedFile ? await runPdfPrediction() : await runManualPrediction();
+    // Manual submission must always use the values currently typed in this form.
+    // An uploaded PDF is submitted only by the dedicated PDF button above.
+    const result = await runManualPrediction();
     renderResult(result);
   } catch (error) {
-    showToast("API unavailable. Showing the sample result for preview.");
-    renderResult(sampleResult);
-    console.warn(error);
+    showToast("Manual assessment failed. Check that FastAPI is running on 127.0.0.1:8000.");
+    console.error(error);
   } finally {
     button.disabled = false;
     label.textContent = "Run risk assessment";

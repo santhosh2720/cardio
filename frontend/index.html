@@ -93,11 +93,12 @@
                   <span class="file-state" id="file-state">Maximum file size: 10 MB</span>
                 </label>
                 <div class="upload-note"><span class="tiny-lock">⌁</span> Your file is processed securely and never stored.</div>
+                <button class="secondary-button" id="pdf-submit" type="button" disabled><span>Analyze uploaded PDF</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13m-5-5 5 5-5 5" /></svg></button>
               </div>
 
               <div class="or-divider"><span>OR ENTER MANUALLY</span></div>
 
-              <form class="panel manual-panel" id="manual-form">
+              <form class="panel manual-panel" id="manual-form" novalidate>
                 <div class="panel-heading">
                   <div>
                     <span class="step-number">02</span>
@@ -122,6 +123,8 @@
                     <label class="field"><span>Blood pressure</span><select name="high_blood_pressure"><option value="0">No</option><option value="1">Yes</option></select></label>
                     <label class="field"><span>Diabetes</span><select name="diabetes"><option value="0">No</option><option value="1">Yes</option></select></label>
                     <label class="field"><span>Smoking</span><select name="smoking"><option value="0">No</option><option value="1">Yes</option></select></label>
+                    <label class="field"><span>Anaemia</span><select name="anaemia"><option value="0">No</option><option value="1">Yes</option></select></label>
+                    <label class="field"><span>Sex</span><select name="sex"><option value="1">Male</option><option value="0">Female</option></select></label>
                   </div>
                 </details>
                 <button class="primary-button" type="submit"><span>Run risk assessment</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13m-5-5 5 5-5 5" /></svg></button>

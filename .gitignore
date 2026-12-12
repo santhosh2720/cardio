@@ -10,4 +10,4 @@ tmp/
 artifacts/*.pt
 artifacts/*.pth
 artifacts/*.joblib
-
+.DS_Store

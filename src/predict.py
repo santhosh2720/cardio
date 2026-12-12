@@ -69,5 +69,9 @@ class CardioGuardPredictor:
             "risk_level": risk_level,
             "prediction_label": pred_label,
             "key_risk_factors": self._identify_risk_factors(metrics),
-            "extracted_metrics": metrics
+            "extracted_metrics": {
+                name: metrics[name]
+                for name in FEATURE_COLUMNS
+                if name in metrics
+            }
         }

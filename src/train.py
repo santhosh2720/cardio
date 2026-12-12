@@ -49,13 +49,13 @@ def train_model(data_path: str = "data/heart.csv", artifacts_dir: str = "artifac
     train_loader = DataLoader(train_dataset, batch_size=32, shuffle=True)
     val_loader = DataLoader(val_dataset, batch_size=len(val_dataset), shuffle=False)
 
-    # 6. Initialize our 4-Hidden-Layer Neural Network
+       # 6. Initialize our 4-Hidden-Layer Neural Network
     model = CardioGuardNet(input_features=len(FEATURE_COLUMNS)).to(device)
 
-    # Handle class imbalance (more survivors than deaths in clinical data)
-    pos_weight = torch.tensor([(y_train == 0).sum() / (y_train == 1).sum()], device=device)
-    criterion = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
+    # Standard BCEWithLogitsLoss gives true, well-calibrated probabilities (5% to 95%)
+    criterion = nn.BCEWithLogitsLoss()
+    optimizer = torch.optim.AdamW(model.parameters(), lr=2e-3, weight_decay=1e-5)
+
 
     # 7. Training Loop (150 Epochs)
     best_auc = 0.0
