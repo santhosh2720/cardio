@@ -5,6 +5,7 @@ WORKDIR /app
 # Install lightweight CPU-only PyTorch first to keep the image small and fast
 RUN pip install --no-cache-dir torch --index-url https://pytorch.org
 
+
 # Copy requirements and install API & PDF libraries
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
