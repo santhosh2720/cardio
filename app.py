@@ -44,4 +44,5 @@ with gr.Blocks(title="CardioGuard AI") as demo:
         man_out = gr.JSON(label="Prediction Result")
         man_btn.click(fn=analyze_manual, inputs=inputs, outputs=man_out, api_name="predict")
 
-demo.launch()
+demo.launch(server_name="0.0.0.0", server_port=7860, ssr_mode=False)
+
