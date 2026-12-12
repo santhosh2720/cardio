@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f5f8f7" />
+    <title>CardioGuard AI · Clinical risk intelligence</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Primary navigation">
+        <div class="brand-lockup">
+          <div class="brand-mark" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </div>
+          <div>
+            <div class="brand-name">CardioGuard <em>AI</em></div>
+            <div class="brand-caption">Clinical risk intelligence</div>
+          </div>
+        </div>
+
+        <div class="sidebar-section-label">Workspace</div>
+        <nav class="nav-list">
+          <a class="nav-item active" href="#analysis" aria-current="page">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M8 16v-4m4 4V8m4 8V5" /></svg>
+            New analysis
+          </a>
+          <a class="nav-item" href="#history">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.34-5.66L4 8.68M4 4v4.68h4.68M12 8v4l2.6 1.55" /></svg>
+            Patient history
+          </a>
+          <a class="nav-item" href="#guidance">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.4c0 4.48 3.12 7.67 7.5 9.6 4.38-1.93 7.5-5.12 7.5-9.6V6L12 3Zm0 5v4m0 3h.01" /></svg>
+            Clinical guidance
+          </a>
+        </nav>
+
+        <div class="sidebar-footer">
+          <div class="privacy-note">
+            <div class="privacy-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.18 2.78 7.25 7 9 4.22-1.75 7-4.82 7-9V6l-7-3Z" /><path d="m9.2 12 1.8 1.8 3.8-4" /></svg></div>
+            <div><strong>Private workspace</strong><span>Reports stay in your session.</span></div>
+          </div>
+          <div class="profile-card">
+            <div class="avatar">DR</div>
+            <div><strong>Dr. Rhea Menon</strong><span>Cardiology unit</span></div>
+            <button class="icon-button" type="button" aria-label="Open profile menu">•••</button>
+          </div>
+        </div>
+      </aside>
+
+      <main class="main-content" id="analysis">
+        <header class="topbar">
+          <div class="breadcrumbs"><span>Workspace</span><i>/</i><strong>New analysis</strong></div>
+          <div class="topbar-actions">
+            <span class="system-status"><span class="status-dot"></span>Model online</span>
+            <button class="help-button" type="button" aria-label="Open help">?</button>
+          </div>
+        </header>
+
+        <div class="page-content">
+          <section class="page-heading">
+            <div>
+              <p class="eyebrow">PATIENT ASSESSMENT <span>·</span> 01</p>
+              <h1>Assess cardiac risk<br /><span>with clarity.</span></h1>
+              <p class="heading-copy">Upload a clinical report or enter patient metrics manually. CardioGuard AI will surface the risk signal and the factors that shaped it.</p>
+            </div>
+            <div class="heading-meta">
+              <span class="meta-label">LAST ANALYSIS</span>
+              <strong>Today, 09:42 AM</strong>
+              <span>Rajeshwari Devi · High Risk</span>
+            </div>
+          </section>
+
+          <section class="workspace-grid" aria-label="Risk assessment workspace">
+            <div class="input-column">
+              <div class="panel upload-panel">
+                <div class="panel-heading">
+                  <div>
+                    <span class="step-number">01</span>
+                    <div><h2>Upload clinical report</h2><p>We’ll extract the patient details automatically.</p></div>
+                  </div>
+                  <span class="format-pill">PDF only</span>
+                </div>
+                <label class="dropzone" id="dropzone" for="pdf-file">
+                  <input id="pdf-file" type="file" accept="application/pdf,.pdf" />
+                  <span class="upload-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" /></svg></span>
+                  <strong id="upload-title">Drop your patient report here</strong>
+                  <span id="upload-subtitle">or <u>browse from your computer</u></span>
+                  <span class="file-state" id="file-state">Maximum file size: 10 MB</span>
+                </label>
+                <div class="upload-note"><span class="tiny-lock">⌁</span> Your file is processed securely and never stored.</div>
+              </div>
+
+              <div class="or-divider"><span>OR ENTER MANUALLY</span></div>
+
+              <form class="panel manual-panel" id="manual-form">
+                <div class="panel-heading">
+                  <div>
+                    <span class="step-number">02</span>
+                    <div><h2>Patient metrics</h2><p>Enter the values used by the model.</p></div>
+                  </div>
+                  <span class="required-note">* Required</span>
+                </div>
+
+                <div class="field-grid">
+                  <label class="field full-field"><span>Patient name <b>*</b></span><input id="patient-name" name="patient_name" type="text" placeholder="e.g. Arjun Nair" required /></label>
+                  <label class="field"><span>Age <b>*</b><small>years</small></span><input id="age" name="age" type="number" min="1" max="120" placeholder="e.g. 58" required /></label>
+                  <label class="field"><span>Ejection fraction <b>*</b><small>%</small></span><input id="ejection-fraction" name="ejection_fraction" type="number" min="1" max="100" step="1" placeholder="e.g. 45" required /></label>
+                  <label class="field"><span>Serum creatinine <b>*</b><small>mg/dL</small></span><input id="serum-creatinine" name="serum_creatinine" type="number" min="0" step="0.1" placeholder="e.g. 1.2" required /></label>
+                  <label class="field"><span>Serum sodium <small>mEq/L</small></span><input id="serum-sodium" name="serum_sodium" type="number" min="0" step="1" placeholder="e.g. 137" /></label>
+                  <label class="field"><span>Platelets <small>k/µL</small></span><input id="platelets" name="platelets" type="number" min="0" step="1" placeholder="e.g. 263358" /></label>
+                  <label class="field"><span>Follow-up period <small>days</small></span><input id="follow-up" name="time" type="number" min="0" step="1" placeholder="e.g. 130" /></label>
+                </div>
+                <details class="advanced-fields">
+                  <summary>Additional clinical metrics <span>+ optional</span></summary>
+                  <div class="advanced-grid">
+                    <label class="field"><span>Creatinine phosphokinase</span><input name="creatinine_phosphokinase" type="number" min="0" placeholder="e.g. 582" /></label>
+                    <label class="field"><span>Blood pressure</span><select name="high_blood_pressure"><option value="0">No</option><option value="1">Yes</option></select></label>
+                    <label class="field"><span>Diabetes</span><select name="diabetes"><option value="0">No</option><option value="1">Yes</option></select></label>
+                    <label class="field"><span>Smoking</span><select name="smoking"><option value="0">No</option><option value="1">Yes</option></select></label>
+                  </div>
+                </details>
+                <button class="primary-button" type="submit"><span>Run risk assessment</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13m-5-5 5 5-5 5" /></svg></button>
+                <p class="form-hint">For clinical decision support only. Always review results with a qualified professional.</p>
+              </form>
+            </div>
+
+            <aside class="result-column" aria-live="polite">
+              <div class="result-panel" id="result-panel">
+                <div class="result-topline"><span class="result-label">ANALYSIS RESULT</span><span class="result-time" id="result-time">Not run yet</span></div>
+                <div class="empty-result" id="empty-result">
+                  <div class="pulse-orb"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6" /></svg></div>
+                  <h2>Ready when you are.</h2>
+                  <p>Upload a report or enter the required metrics to generate an explainable cardiac risk assessment.</p>
+                  <button class="text-button" type="button" id="sample-button">Preview sample result <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13m-5-5 5 5-5 5" /></svg></button>
+                </div>
+
+                <div class="result-content is-hidden" id="result-content">
+                  <div class="patient-summary"><div class="result-avatar" id="result-avatar">RD</div><div><span>Patient</span><h2 id="result-name">Rajeshwari Devi</h2></div><span class="risk-badge" id="risk-badge">High Risk</span></div>
+                  <div class="risk-score-block"><div class="score-ring" id="score-ring"><div><strong id="risk-score">86.5</strong><span>% risk</span></div></div><div class="score-copy"><span class="result-label">PREDICTED OUTCOME</span><h3 id="risk-heading">Elevated cardiac risk</h3><p id="risk-description">The model identifies a higher likelihood of an adverse outcome based on the submitted metrics.</p></div></div>
+                  <div class="risk-factors"><div class="section-line"><h3>Key risk factors</h3><span id="factor-count">02 signals</span></div><div id="factor-list"></div></div>
+                  <div class="metrics-section"><div class="section-line"><h3>Extracted metrics</h3><button class="edit-link" type="button" id="edit-result">Edit inputs</button></div><div class="metric-grid" id="metric-grid"></div></div>
+                  <div class="result-footer"><span><span class="mini-check">✓</span> Explainable result</span><span id="prediction-label">Prediction label: 1</span></div>
+                </div>
+              </div>
+              <div class="disclaimer-card"><div class="disclaimer-icon">i</div><p><strong>Clinical note</strong>This assessment is an AI-assisted screening signal, not a diagnosis. It should complement—not replace—clinical judgement.</p></div>
+            </aside>
+          </section>
+
+          <section class="lower-strip" id="history"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>Keep every assessment in view.</h2></div><div class="recent-patient"><div class="mini-avatar">RD</div><div><strong>Rajeshwari Devi</strong><span>Analyzed today at 09:42 AM</span></div><span class="small-risk high">High Risk · 86.5%</span><button class="arrow-button" type="button" aria-label="Open recent assessment">→</button></div><div class="recent-patient muted-row"><div class="mini-avatar ghost">AN</div><div><strong>Arjun Nair</strong><span>Analyzed yesterday at 04:18 PM</span></div><span class="small-risk low">Low Risk · 12.8%</span><button class="arrow-button" type="button" aria-label="Open recent assessment">→</button></div></section>
+        </div>
+      </main>
+    </div>
+    <div class="toast" id="toast" role="status"></div>
+    <script src="app.js"></script>
+  </body>
+</html>
