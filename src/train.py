@@ -103,3 +103,6 @@ def train_model(data_path: str = "data/heart.csv", artifacts_dir: str = "artifac
     print(f"\nTraining Complete! Best Val Loss: {best_val_loss:.4f} | Val ROC-AUC: {best_auc:.4f}")
     print(f"Saved trained weights to: {model_save_path}")
     print(f"Saved feature scaler to:  {scaler_save_path}")
+
+    if __name__ == "__main__":
+    train_model()
