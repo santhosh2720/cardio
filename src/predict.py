@@ -1,71 +1,73 @@
-"""Load CardioGuard artifacts and return explainable predictions."""
-
-from __future__ import annotations
-
-from pathlib import Path
-
 import joblib
 import numpy as np
 import torch
+from src.model import CardioGuardNet
 
-from .model import build_model
-
-FEATURE_NAMES = [
+# Exact 12 input columns in the same order used during training
+FEATURE_COLUMNS = [
     "age", "anaemia", "creatinine_phosphokinase", "diabetes",
     "ejection_fraction", "high_blood_pressure", "platelets",
-    "serum_creatinine", "serum_sodium", "sex", "smoking", "time",
+    "serum_creatinine", "serum_sodium", "sex", "smoking", "time"
 ]
 
-
 class CardioGuardPredictor:
-    def __init__(self, artifact_dir: Path | str = "artifacts") -> None:
-        artifact_dir = Path(artifact_dir)
-        model_path = artifact_dir / "cardioguard_model.pth"
-        scaler_path = artifact_dir / "scaler.joblib"
-        if not model_path.exists() or not scaler_path.exists():
-            raise FileNotFoundError("Model artifacts are missing. Run `python -m src.train` first.")
-        checkpoint = torch.load(model_path, map_location="cpu", weights_only=False)
-        self.feature_names = checkpoint.get("feature_names", FEATURE_NAMES)
-        self.model = build_model(len(self.feature_names))
-        self.model.load_state_dict(checkpoint["model_state_dict"])
-        self.model.eval()
+    def __init__(self, model_path: str = "artifacts/cardioguard_model.pth", scaler_path: str = "artifacts/scaler.joblib"):
+        self.device = torch.device("cpu")
+        
+        # Load the saved StandardScaler
         self.scaler = joblib.load(scaler_path)
+        
+        # Initialize the 4-hidden-layer network and load trained weights
+        self.model = CardioGuardNet(input_features=len(FEATURE_COLUMNS)).to(self.device)
+        self.model.load_state_dict(torch.load(model_path, map_location=self.device, weights_only=True))
+        self.model.eval()
 
-    def predict(self, patient: dict) -> dict:
-        values = [float(patient[name]) for name in self.feature_names]
-        vector = self.scaler.transform(np.asarray([values], dtype=np.float32))
-        with torch.no_grad():
-            probability = float(torch.sigmoid(self.model(torch.from_numpy(vector).float())).item())
-        percent = round(probability * 100, 1)
-        label = int(probability >= 0.5)
-        metrics = {name: patient[name] for name in self.feature_names if name in patient}
-        return {
-            "patient_name": patient.get("patient_name", "Unknown patient"),
-            "risk_probability": percent,
-            "risk_level": "High Risk" if label else "Low Risk",
-            "prediction_label": label,
-            "key_risk_factors": self._risk_factors(patient),
-            "extracted_metrics": metrics,
-        }
-
-    @staticmethod
-    def _risk_factors(patient: dict) -> list[str]:
+    def _identify_risk_factors(self, metrics: dict) -> list[str]:
         factors = []
-        ef = float(patient.get("ejection_fraction", 99))
-        creatinine = float(patient.get("serum_creatinine", 0))
-        age = float(patient.get("age", 0))
-        sodium = float(patient.get("serum_sodium", 999))
-        if ef < 35:
-            factors.append(f"Critically low Ejection Fraction ({ef:g}%)")
-        if creatinine > 1.5:
-            factors.append(f"Elevated Serum Creatinine ({creatinine:g} mg/dL)")
-        if age >= 70:
-            factors.append(f"Advanced age ({age:g} years)")
-        if sodium < 135:
-            factors.append(f"Low Serum Sodium ({sodium:g} mEq/L)")
-        return factors[:4] or ["No dominant threshold-based risk factor detected"]
+        if metrics.get("ejection_fraction", 60) <= 35:
+            factors.append(f"Critically low Ejection Fraction ({metrics['ejection_fraction']}%)")
+        if metrics.get("serum_creatinine", 1.0) >= 1.5:
+            factors.append(f"Elevated Serum Creatinine ({metrics['serum_creatinine']} mg/dL)")
+        if metrics.get("serum_sodium", 140) <= 134:
+            factors.append(f"Low Serum Sodium ({metrics['serum_sodium']} mEq/L)")
+        if metrics.get("age", 50) >= 70:
+            factors.append(f"Advanced Patient Age ({int(metrics['age'])} yrs)")
+        if metrics.get("high_blood_pressure", 0) == 1:
+            factors.append("History of Hypertension (High Blood Pressure)")
+        if metrics.get("anaemia", 0) == 1:
+            factors.append("Clinical Anaemia Present")
+        return factors if factors else ["All core biomarkers within stable reference ranges"]
 
-
-def predict_patient(patient: dict, artifact_dir: Path | str = "artifacts") -> dict:
-    return CardioGuardPredictor(artifact_dir).predict(patient)
-
+    def predict(self, metrics: dict, patient_name: str = "Patient") -> dict:
+        # Arrange inputs in exact training column order
+        raw_features = np.array([[float(metrics[col]) for col in FEATURE_COLUMNS]], dtype=np.float32)
+        
+        # Normalize using the exact scaler from Kaggle training
+        scaled_features = self.scaler.transform(raw_features)
+        tensor_input = torch.tensor(scaled_features, dtype=torch.float32, device=self.device)
+        
+        # Pass through all 4 hidden layers (no gradient tracking needed for inference)
+        with torch.no_grad():
+            logit = self.model(tensor_input)
+            prob = torch.sigmoid(logit).item()
+            
+        risk_percentage = round(prob * 100, 1)
+        
+        if risk_percentage < 35.0:
+            risk_level = "Low Risk"
+            pred_label = 0
+        elif risk_percentage < 70.0:
+            risk_level = "Moderate Risk"
+            pred_label = 1
+        else:
+            risk_level = "High Risk"
+            pred_label = 1
+            
+        return {
+            "patient_name": patient_name,
+            "risk_probability": risk_percentage,
+            "risk_level": risk_level,
+            "prediction_label": pred_label,
+            "key_risk_factors": self._identify_risk_factors(metrics),
+            "extracted_metrics": metrics
+        }
