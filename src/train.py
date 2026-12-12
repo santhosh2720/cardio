@@ -104,5 +104,5 @@ def train_model(data_path: str = "data/heart.csv", artifacts_dir: str = "artifac
     print(f"Saved trained weights to: {model_save_path}")
     print(f"Saved feature scaler to:  {scaler_save_path}")
 
-    if __name__ == "__main__":
+if __name__ == "__main__":
     train_model()
