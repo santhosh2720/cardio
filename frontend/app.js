@@ -1,4 +1,6 @@
-const API_BASE = "http://127.0.0.1:8000";
+import { Client, handle_file } from "https://jsdelivr.net";
+
+const SPACE_ID = "Santhosh23mis0616/cardioguard-api";
 
 const $ = (selector) => document.querySelector(selector);
 const dropzone = $("#dropzone");
@@ -7,18 +9,6 @@ const pdfSubmit = $("#pdf-submit");
 const manualForm = $("#manual-form");
 const toast = $("#toast");
 let selectedFile = null;
-
-const sampleResult = {
-  patient_name: "Rajeshwari Devi",
-  risk_probability: 86.5,
-  risk_level: "High Risk",
-  prediction_label: 1,
-  key_risk_factors: [
-    "Critically low Ejection Fraction (20%)",
-    "Elevated Serum Creatinine (2.7 mg/dL)",
-  ],
-  extracted_metrics: { age: 75, ejection_fraction: 20, serum_creatinine: 2.7 },
-};
 
 function showToast(message) {
   toast.textContent = message;
@@ -67,7 +57,8 @@ function getFormPayload() {
     const raw = formData.get(key);
     return raw === null || raw === "" ? fallback : Number(raw);
   };
-  const extracted_metrics = {
+  return {
+    patient_name: String(formData.get("patient_name") || "Manual Entry Patient"),
     age: numberValue("age"),
     anaemia: numberValue("anaemia"),
     creatinine_phosphokinase: numberValue("creatinine_phosphokinase"),
@@ -81,17 +72,14 @@ function getFormPayload() {
     smoking: numberValue("smoking"),
     time: numberValue("time"),
   };
-  return {
-    patient_name: String(formData.get("patient_name") || "Manual Entry Patient"),
-    ...extracted_metrics,
-    extracted_metrics,
-  };
 }
 
 function renderResult(result) {
   const probability = Math.max(0, Math.min(100, Number(result.risk_probability ?? 0)));
-  const level = result.risk_level || (probability >= 50 ? "High Risk" : "Low Risk");
-  const isHigh = level.toLowerCase().includes("high") || probability >= 50;
+  const level = result.risk_level || (probability >= 70 ? "High Risk" : probability >= 35 ? "Moderate Risk" : "Low Risk");
+  const normalizedLevel = level.toLowerCase();
+  const isHigh = normalizedLevel.includes("high");
+  const isModerate = normalizedLevel.includes("moderate");
   const metrics = result.extracted_metrics || {};
   const factors = result.key_risk_factors || [];
   $("#empty-result").classList.add("is-hidden");
@@ -100,13 +88,16 @@ function renderResult(result) {
   $("#result-name").textContent = result.patient_name || "Unnamed patient";
   $("#result-avatar").textContent = initials(result.patient_name);
   $("#risk-badge").textContent = level;
-  $("#risk-badge").classList.toggle("low-risk", !isHigh);
+  $("#risk-badge").classList.toggle("low-risk", !isHigh && !isModerate);
+  $("#risk-badge").classList.toggle("moderate-risk", isModerate);
   $("#risk-score").textContent = probability.toFixed(1);
   $("#score-ring").style.setProperty("--score", probability);
-  $("#risk-heading").textContent = isHigh ? "Elevated cardiac risk" : "Lower cardiac risk";
+  $("#risk-heading").textContent = isHigh ? "Elevated cardiac risk" : isModerate ? "Moderate cardiac risk" : "Lower cardiac risk";
   $("#risk-description").textContent = isHigh
     ? "The model identifies a higher likelihood of an adverse outcome based on the submitted metrics."
-    : "The submitted metrics indicate a lower likelihood of an adverse outcome at this time.";
+    : isModerate
+      ? "The submitted metrics fall in the model's moderate-risk band and should be reviewed clinically."
+      : "The submitted metrics indicate a lower likelihood of an adverse outcome at this time.";
   $("#factor-count").textContent = `${String(factors.length).padStart(2, "0")} signal${factors.length === 1 ? "" : "s"}`;
   $("#factor-list").innerHTML = factors.length
     ? factors.map((factor) => `<div class="factor-item">${escapeHtml(factor)}</div>`).join("")
@@ -120,26 +111,37 @@ function renderResult(result) {
 }
 
 function escapeHtml(value) {
-  return value.replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;" }[character]));
+  return value.replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "'", '"': "&quot;" }[character]));
 }
 
 async function runPdfPrediction() {
-  const body = new FormData();
-  body.append("file", selectedFile);
-  const response = await fetch(`${API_BASE}/predict-pdf`, { method: "POST", body });
-  if (!response.ok) throw new Error(`PDF prediction failed (${response.status})`);
-  return response.json();
+  const client = await Client.connect(SPACE_ID);
+  const response = await client.predict("/predict_pdf", {
+    pdf_file: handle_file(selectedFile),
+  });
+  return response.data[0];
 }
 
 async function runManualPrediction() {
   const payload = getFormPayload();
-  const response = await fetch(`${API_BASE}/predict`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+  const client = await Client.connect(SPACE_ID);
+  const response = await client.predict("/predict", {
+    age: payload.age,
+    sex: payload.sex,
+    anaemia: payload.anaemia,
+    diabetes: payload.diabetes,
+    hbp: payload.high_blood_pressure,
+    smoking: payload.smoking,
+    ef: payload.ejection_fraction,
+    creatinine: payload.serum_creatinine,
+    sodium: payload.serum_sodium,
+    platelets: payload.platelets,
+    cpk: payload.creatinine_phosphokinase,
+    time: payload.time,
   });
-  if (!response.ok) throw new Error(`Manual prediction failed (${response.status})`);
-  return response.json();
+  const result = response.data[0];
+  result.patient_name = payload.patient_name;
+  return result;
 }
 
 async function analyzeUploadedPdf() {
@@ -149,12 +151,12 @@ async function analyzeUploadedPdf() {
   }
   const label = pdfSubmit.querySelector("span");
   pdfSubmit.disabled = true;
-  label.textContent = "Extracting report...";
+  label.textContent = "Analyzing via Hugging Face GPU...";
   try {
     const result = await runPdfPrediction();
     renderResult(result);
   } catch (error) {
-    showToast("Cannot reach the CardioGuard API at 127.0.0.1:8000. Start FastAPI, then try again.");
+    showToast("Could not connect to Hugging Face Space. Check your internet or Space status.");
     console.error(error);
   } finally {
     pdfSubmit.disabled = false;
@@ -173,25 +175,15 @@ manualForm.addEventListener("submit", async (event) => {
   const button = manualForm.querySelector(".primary-button");
   const label = button.querySelector("span");
   button.disabled = true;
-  label.textContent = "Analyzing patient...";
+  label.textContent = "Analyzing via Hugging Face GPU...";
   try {
-    // Manual submission must always use the values currently typed in this form.
-    // An uploaded PDF is submitted only by the dedicated PDF button above.
     const result = await runManualPrediction();
     renderResult(result);
   } catch (error) {
-    showToast("Manual assessment failed. Check that FastAPI is running on 127.0.0.1:8000.");
+    showToast("Manual assessment failed. Check that your Hugging Face Space is running.");
     console.error(error);
   } finally {
     button.disabled = false;
-    label.textContent = "Run risk assessment";
+    label.textContent = "Calculate cardiac risk";
   }
 });
-
-$("#sample-button").addEventListener("click", () => renderResult(sampleResult));
-$("#edit-result").addEventListener("click", () => $("#manual-form").scrollIntoView({ behavior: "smooth", block: "center" }));
-
-document.querySelectorAll(".nav-item").forEach((item) => item.addEventListener("click", () => {
-  document.querySelectorAll(".nav-item").forEach((nav) => nav.classList.remove("active"));
-  item.classList.add("active");
-}));
