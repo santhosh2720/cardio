@@ -58,7 +58,7 @@ def train_model(data_path: str = "data/heart.csv", artifacts_dir: str = "artifac
 
 
     # 7. Training Loop (150 Epochs)
-    best_auc = 0.0
+    best_val_loss = float("inf")
     os.makedirs(artifacts_dir, exist_ok=True)
     model_save_path = os.path.join(artifacts_dir, "cardioguard_model.pth")
     scaler_save_path = os.path.join(artifacts_dir, "scaler.joblib")
@@ -80,28 +80,26 @@ def train_model(data_path: str = "data/heart.csv", artifacts_dir: str = "artifac
         model.eval()
         with torch.no_grad():
             for val_X, val_y in val_loader:
-                val_X = val_X.to(device)
+                val_X, val_y = val_X.to(device), val_y.to(device)
                 val_logits = model(val_X)
+                val_loss = criterion(val_logits, val_y).item()
                 val_probs = torch.sigmoid(val_logits).cpu().numpy().flatten()
                 val_preds = (val_probs >= 0.5).astype(int)
-                val_true = val_y.numpy().flatten()
+                val_true = val_y.cpu().numpy().flatten()
 
                 acc = accuracy_score(val_true, val_preds)
                 auc = roc_auc_score(val_true, val_probs)
 
-        # Save the best model checkpoint based on ROC-AUC score
-        if auc > best_auc:
+        # Save calibrated model after warmup (epoch >= 25) based on lowest validation loss
+        if epoch >= 25 and val_loss < best_val_loss:
+            best_val_loss = val_loss
             best_auc = auc
             torch.save(model.state_dict(), model_save_path)
             joblib.dump(scaler, scaler_save_path)
 
         if epoch % 30 == 0 or epoch == 1:
-            print(f"Epoch {epoch:03d}/150 | Loss: {train_loss/len(train_loader):.4f} | Val Acc: {acc*100:.1f}% | Val AUC: {auc:.4f}")
+            print(f"Epoch {epoch:03d}/150 | Train Loss: {train_loss/len(train_loader):.4f} | Val Loss: {val_loss:.4f} | Val Acc: {acc*100:.1f}% | Val AUC: {auc:.4f}")
 
-    print(f"\nTraining Complete! Best Validation ROC-AUC: {best_auc:.4f}")
+    print(f"\nTraining Complete! Best Val Loss: {best_val_loss:.4f} | Val ROC-AUC: {best_auc:.4f}")
     print(f"Saved trained weights to: {model_save_path}")
     print(f"Saved feature scaler to:  {scaler_save_path}")
-
-
-if __name__ == "__main__":
-    train_model()
